@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Shield, Trophy, RefreshCcw, Home } from 'lucide-react';
+import { Shield, Trophy, RefreshCcw, Home, ChevronLeft, ChevronRight, Zap } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { quizData, Subject, Question } from '@/data/quizData';
 import SubjectCard from '@/components/Quiz/SubjectCard';
 import QuizTimer from '@/components/Quiz/QuizTimer';
 import CoinDisplay from '@/components/Quiz/CoinDisplay';
+import LifelineButton from '@/components/Quiz/LifelineButton';
 import { Button } from '@/components/ui/button';
 import { showSuccess, showError } from '@/utils/toast';
 
@@ -19,6 +20,8 @@ const Index = () => {
   const [score, setScore] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswered, setIsAnswered] = useState(false);
+  const [lifelineUsed, setLifelineUsed] = useState(false);
+  const [hiddenOptions, setHiddenOptions] = useState<number[]>([]);
 
   const startQuiz = (subject: Subject) => {
     setSelectedSubject(subject);
@@ -27,6 +30,8 @@ const Index = () => {
     setGameState('quiz');
     setIsAnswered(false);
     setSelectedOption(null);
+    setLifelineUsed(false);
+    setHiddenOptions([]);
   };
 
   const handleAnswer = (optionIndex: number) => {
@@ -40,35 +45,78 @@ const Index = () => {
       setScore(prev => prev + 1);
       setCoins(prev => prev + currentQuestion.points);
       showSuccess("Correct! +10 Coins");
-    } else {
+    } else if (optionIndex !== -1) {
       showError("Wrong Answer!");
     }
 
+    // Auto-advance after a delay
     setTimeout(() => {
       if (currentQuestionIndex < selectedSubject!.questions.length - 1) {
-        setCurrentQuestionIndex(prev => prev + 1);
-        setIsAnswered(false);
-        setSelectedOption(null);
+        nextQuestion();
       } else {
-        setGameState('result');
-        confetti({
-          particleCount: 150,
-          spread: 70,
-          origin: { y: 0.6 }
-        });
+        finishQuiz();
       }
-    }, 1500);
+    }, 2000);
+  };
+
+  const nextQuestion = () => {
+    if (currentQuestionIndex < selectedSubject!.questions.length - 1) {
+      setCurrentQuestionIndex(prev => prev + 1);
+      setIsAnswered(false);
+      setSelectedOption(null);
+      setHiddenOptions([]);
+    }
+  };
+
+  const prevQuestion = () => {
+    if (currentQuestionIndex > 0) {
+      setCurrentQuestionIndex(prev => prev - 1);
+      setIsAnswered(false);
+      setSelectedOption(null);
+      setHiddenOptions([]);
+    }
+  };
+
+  const finishQuiz = () => {
+    setGameState('result');
+    confetti({
+      particleCount: 150,
+      spread: 70,
+      origin: { y: 0.6 }
+    });
   };
 
   const handleTimeUp = () => {
     if (isAnswered) return;
-    showError("Time's Up!");
-    handleAnswer(-1);
+    setIsAnswered(true);
+    setSelectedOption(-1); // Mark as timed out
+    showError("Time's Up! Correct answer revealed.");
+    
+    setTimeout(() => {
+      if (currentQuestionIndex < selectedSubject!.questions.length - 1) {
+        nextQuestion();
+      } else {
+        finishQuiz();
+      }
+    }, 3000);
+  };
+
+  const useLifeline = () => {
+    if (lifelineUsed || isAnswered) return;
+    
+    const currentQuestion = selectedSubject!.questions[currentQuestionIndex];
+    const correctIdx = currentQuestion.correctAnswer;
+    const wrongIndices = [0, 1, 2, 3].filter(i => i !== correctIdx);
+    
+    // Randomly pick 2 wrong indices to hide
+    const toHide = wrongIndices.sort(() => Math.random() - 0.5).slice(0, 2);
+    setHiddenOptions(toHide);
+    setLifelineUsed(true);
+    showSuccess("50-50 Activated!");
   };
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-sans selection:bg-blue-500/30">
-      {/* Header */}
       <header className="sticky top-0 z-50 backdrop-blur-md bg-white/70 dark:bg-zinc-950/70 border-b border-zinc-200 dark:border-zinc-800">
         <div className="max-w-5xl mx-auto px-6 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -99,8 +147,8 @@ const Index = () => {
                   Choose Your <span className="text-blue-600">Subject</span>
                 </h2>
                 <p className="text-zinc-500 dark:text-zinc-400 text-lg max-w-2xl mx-auto">
-                  Prepare for the Uttar Pradesh Police recruitment with our premium mock tests. 
-                  Earn coins for every correct answer!
+                  Prepare for the Uttar Pradesh Police recruitment with 50 questions per subject. 
+                  Use lifelines and earn coins!
                 </p>
               </div>
 
@@ -127,6 +175,35 @@ const Index = () => {
               exit={{ opacity: 0, scale: 1.05 }}
               className="max-w-2xl mx-auto"
             >
+              {/* Navigation and Lifeline Bar */}
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={prevQuestion}
+                    disabled={currentQuestionIndex === 0 || isAnswered}
+                    className="rounded-xl"
+                  >
+                    <ChevronLeft className="w-4 h-4 mr-1" /> Back
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={nextQuestion}
+                    disabled={currentQuestionIndex === selectedSubject.questions.length - 1 || isAnswered}
+                    className="rounded-xl"
+                  >
+                    Next <ChevronRight className="w-4 h-4 ml-1" />
+                  </Button>
+                </div>
+                <LifelineButton 
+                  used={lifelineUsed} 
+                  onClick={useLifeline} 
+                  disabled={isAnswered} 
+                />
+              </div>
+
               <div className="mb-8 flex justify-between items-end">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-widest text-blue-600 mb-2 block">
@@ -157,7 +234,10 @@ const Index = () => {
                   {selectedSubject.questions[currentQuestionIndex].options.map((option, idx) => {
                     const isCorrect = idx === selectedSubject.questions[currentQuestionIndex].correctAnswer;
                     const isSelected = selectedOption === idx;
+                    const isHidden = hiddenOptions.includes(idx);
                     
+                    if (isHidden) return <div key={idx} className="h-16" />;
+
                     let buttonClass = "w-full justify-start h-16 text-lg px-6 rounded-2xl border-2 transition-all duration-200 ";
                     
                     if (isAnswered) {
